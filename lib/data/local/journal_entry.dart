@@ -89,3 +89,26 @@ class JournalMedia {
     );
   }
 }
+
+class JournalCanvas {
+  const JournalCanvas({
+    required this.id,
+    required this.title,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+
+  final String id;
+  final String title;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+
+  factory JournalCanvas.fromMap(Map<String, Object?> map) {
+    return JournalCanvas(
+      id: map['id'] as String,
+      title: map['title'] as String,
+      createdAt: DateTime.parse(map['created_at'] as String),
+      updatedAt: DateTime.parse(map['updated_at'] as String),
+    );
+  }
+}

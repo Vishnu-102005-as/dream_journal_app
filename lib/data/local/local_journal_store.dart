@@ -102,6 +102,34 @@ class LocalJournalStore {
     });
   }
 
+  Future<List<JournalCanvas>> getCanvases() async {
+    final rows = await (await database).query(
+      'canvases',
+      orderBy: 'updated_at DESC',
+    );
+
+    return rows.map(JournalCanvas.fromMap).toList();
+  }
+
+  Future<List<JournalEntry>> getEntriesForCanvas(String canvasId) async {
+    final rows = await (await database).query(
+      'entries',
+      where: 'mode = ? AND canvas_id = ?',
+      whereArgs: ['canvas', canvasId],
+      orderBy: 'created_at DESC',
+    );
+
+    return rows.map(JournalEntry.fromMap).toList();
+  }
+
+  Future<void> deleteCanvas(String canvasId) async {
+    await (await database).delete(
+      'canvases',
+      where: 'id = ?',
+      whereArgs: [canvasId],
+    );
+  }
+
   Future<void> saveEntry(JournalEntry entry) async {
     await (await database).insert(
       'entries',

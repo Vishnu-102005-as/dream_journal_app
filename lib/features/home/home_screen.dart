@@ -10,14 +10,18 @@ class HomeScreen extends StatefulWidget {
   const HomeScreen({
     required this.journalStore,
     required this.onOpenCanvas,
+    required this.onOpenCanvases,
     required this.onOpenSpots,
+    required this.onOpenCalendarSpots,
     required this.onOpenSettings,
     super.key,
   });
 
   final LocalJournalStore journalStore;
   final VoidCallback onOpenCanvas;
+  final VoidCallback onOpenCanvases;
   final VoidCallback onOpenSpots;
+  final VoidCallback onOpenCalendarSpots;
   final VoidCallback onOpenSettings;
 
   @override
@@ -78,9 +82,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       selectedIndex: _selectedMode,
                       onChanged: (index) {
                         setState(() => _selectedMode = index);
-                        if (index == 0) {
-                          widget.onOpenCanvas();
-                        } else {
+                        if (index == 1) {
                           widget.onOpenSpots();
                         }
                       },
@@ -184,9 +186,9 @@ class _HomeScreenState extends State<HomeScreen> {
                 setState(() => _selectedTab = index);
                 switch (index) {
                   case 1:
-                    widget.onOpenCanvas();
+                    widget.onOpenCanvases();
                   case 2:
-                    widget.onOpenSpots();
+                    widget.onOpenCalendarSpots();
                   case 3:
                     widget.onOpenSettings();
                 }

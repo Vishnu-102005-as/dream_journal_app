@@ -8,11 +8,13 @@ class CanvasHeader extends StatelessWidget {
   const CanvasHeader({
     required this.onSettingsTap,
     this.onBackTap,
+    this.title = 'Canvas Journal',
     super.key,
   });
 
   final VoidCallback onSettingsTap;
   final VoidCallback? onBackTap;
+  final String title;
 
   @override
   Widget build(BuildContext context) {
@@ -43,7 +45,7 @@ class CanvasHeader extends StatelessWidget {
           ),
           SizedBox(width: ScreenSize.width(context, 0.03)),
           Text(
-            'Canvas Journal',
+            title,
             style: GoogleFonts.cormorantGaramond(
               color: AppColors.darkText,
               fontWeight: FontWeight.w600,

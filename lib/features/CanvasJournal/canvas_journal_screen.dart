@@ -16,12 +16,16 @@ import 'widgets/canvas_items.dart';
 class CanvasJournalScreen extends StatefulWidget {
   const CanvasJournalScreen({
     required this.journalStore,
+    this.canvasId,
+    this.canvasTitle,
     this.onOpenSettings,
     this.onBack,
     super.key,
   });
 
   final LocalJournalStore journalStore;
+  final String? canvasId;
+  final String? canvasTitle;
   final VoidCallback? onOpenSettings;
   final VoidCallback? onBack;
 
@@ -42,7 +46,9 @@ class _CanvasJournalScreenState extends State<CanvasJournalScreen> {
   }
 
   Future<void> _loadCanvasItems() async {
-    final entries = await widget.journalStore.getEntriesForMode('canvas');
+    final entries = widget.canvasId != null
+        ? await widget.journalStore.getEntriesForCanvas(widget.canvasId!)
+        : await widget.journalStore.getEntriesForMode('canvas');
     final loaded = await Future.wait(
       entries.map((entry) async {
         final media = await widget.journalStore.getMediaForEntry(entry.id);
@@ -74,6 +80,7 @@ class _CanvasJournalScreenState extends State<CanvasJournalScreen> {
       body: text.trim(),
       mode: 'canvas',
       createdAt: DateTime.now(),
+      canvasId: widget.canvasId,
       x: (size.width * 0.12) + ((index % 2) * size.width * 0.28),
       y: (size.height * 0.06) + ((index * size.height * 0.14) % (size.height * 0.45)),
       width: size.width * 0.42,
@@ -110,6 +117,7 @@ class _CanvasJournalScreenState extends State<CanvasJournalScreen> {
       body: '',
       mode: 'canvas',
       createdAt: DateTime.now(),
+      canvasId: widget.canvasId,
       x: (size.width * 0.08) + ((index % 2) * size.width * 0.4),
       y: (size.height * 0.04) + ((index * size.height * 0.15) % (size.height * 0.48)),
       width: width,
@@ -141,6 +149,7 @@ class _CanvasJournalScreenState extends State<CanvasJournalScreen> {
       body: '$minutes:$seconds',
       mode: 'canvas',
       createdAt: DateTime.now(),
+      canvasId: widget.canvasId,
       x: (size.width * 0.08) + ((index % 2) * size.width * 0.4),
       y: (size.height * 0.04) +
           ((index * size.height * 0.15) % (size.height * 0.48)),
@@ -355,6 +364,7 @@ class _CanvasJournalScreenState extends State<CanvasJournalScreen> {
                 child: Column(
                   children: [
                     CanvasHeader(
+                      title: widget.canvasTitle ?? 'Canvas Journal',
                       onBackTap: widget.onBack,
                       onSettingsTap: widget.onOpenSettings ?? () {},
                     ),

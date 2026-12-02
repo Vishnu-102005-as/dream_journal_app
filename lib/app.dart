@@ -3,8 +3,12 @@ import 'package:flutter/material.dart';
 import 'core/theme/app_theme.dart';
 import 'data/local/local_journal_store.dart';
 import 'features/CanvasJournal/canvas_journal_screen.dart';
+import 'features/CanvasJournal/canvases_list_screen.dart';
+import 'features/Spots/calender_view_spots_screen.dart';
+import 'features/Spots/spots_archieve_screen.dart';
 import 'features/home/home_screen.dart';
 import 'features/lock/app_lock_screen.dart';
+import 'features/settings/settings_screen.dart';
 
 class DreamJournalApp extends StatefulWidget {
   const DreamJournalApp({
@@ -29,13 +33,76 @@ class _DreamJournalAppState extends State<DreamJournalApp> {
     });
   }
 
+  void _openSettings() {
+    _navigatorKey.currentState?.push(
+      MaterialPageRoute<void>(
+        builder: (context) => SettingsScreen(
+          journalStore: widget.journalStore,
+        ),
+      ),
+    );
+  }
+
   Future<void> _openCanvas() async {
     await _navigatorKey.currentState?.push(
       MaterialPageRoute<void>(
         builder: (context) => CanvasJournalScreen(
           journalStore: widget.journalStore,
           onBack: () => Navigator.of(context).pop(),
-          onOpenSettings: () {},
+          onOpenSettings: _openSettings,
+        ),
+      ),
+    );
+
+    if (!mounted) return;
+    setState(() {
+      _homeRefreshVersion++;
+    });
+  }
+
+  Future<void> _openCanvases() async {
+    await _navigatorKey.currentState?.push(
+      MaterialPageRoute<void>(
+        builder: (context) => CanvasesListScreen(
+          journalStore: widget.journalStore,
+        ),
+      ),
+    );
+
+    if (!mounted) return;
+    setState(() {
+      _homeRefreshVersion++;
+    });
+  }
+
+  Future<void> _openSpots() async {
+    await _navigatorKey.currentState?.push(
+      MaterialPageRoute<void>(
+        builder: (context) => SpotsArchieveScreen(
+          journalStore: widget.journalStore,
+          onSelectCanvas: () => Navigator.of(context).pop(),
+          onOpenSettings: _openSettings,
+        ),
+      ),
+    );
+
+    if (!mounted) return;
+    setState(() {
+      _homeRefreshVersion++;
+    });
+  }
+
+  Future<void> _openCalendarSpots() async {
+    await _navigatorKey.currentState?.push(
+      MaterialPageRoute<void>(
+        builder: (context) => CalenderViewSpotsScreen(
+          journalStore: widget.journalStore,
+          onTapHome: () => Navigator.of(context).pop(),
+          onTapCanvas: () {
+            Navigator.of(context).pop();
+            _openCanvases();
+          },
+          onOpenSettings: _openSettings,
         ),
       ),
     );
@@ -58,8 +125,10 @@ class _DreamJournalAppState extends State<DreamJournalApp> {
               key: ValueKey(_homeRefreshVersion),
               journalStore: widget.journalStore,
               onOpenCanvas: _openCanvas,
-              onOpenSpots: () {},
-              onOpenSettings: () {},
+              onOpenCanvases: _openCanvases,
+              onOpenSpots: _openSpots,
+              onOpenCalendarSpots: _openCalendarSpots,
+              onOpenSettings: _openSettings,
             )
           : AppLockScreen(onUnlocked: _handleUnlocked),
     );
