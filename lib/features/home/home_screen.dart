@@ -3,15 +3,19 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/screen_size.dart';
+import '../../data/local/journal_entry.dart';
+import '../../data/local/local_journal_store.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
+    required this.journalStore,
     required this.onOpenCanvas,
     required this.onOpenSpots,
     required this.onOpenSettings,
     super.key,
   });
 
+  final LocalJournalStore journalStore;
   final VoidCallback onOpenCanvas;
   final VoidCallback onOpenSpots;
   final VoidCallback onOpenSettings;
@@ -23,27 +27,30 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   int _selectedMode = 0;
   int _selectedTab = 0;
+  bool _isLoading = true;
+  List<_RecentDreamItem> _recentDreams = const [];
 
-  static const _dreams = [
-    _Dream(
-      title: 'The violet ocean',
-      date: 'Nov 18, 2026',
-      detail: '◷  02:24',
-      colors: [Color(0xFFCB9AFF), Color(0xFF6544B8)],
-    ),
-    _Dream(
-      title: 'A city in the clouds',
-      date: 'Nov 12, 2026',
-      detail: '▧  3 photos',
-      colors: [Color(0xFFE0A5FF), Color(0xFF9A6BD2)],
-    ),
-    _Dream(
-      title: 'The quiet garden',
-      date: 'Nov 03, 2026',
-      detail: '◷  0:18',
-      colors: [Color(0xFF86D2C0), Color(0xFF35558F)],
-    ),
-  ];
+  @override
+  void initState() {
+    super.initState();
+    _loadRecentDreams();
+  }
+
+  Future<void> _loadRecentDreams() async {
+    final entries = await widget.journalStore.getRecentEntries(limit: 3);
+    final items = await Future.wait(
+      entries.map((entry) async {
+        final media = await widget.journalStore.getMediaForEntry(entry.id);
+        return _RecentDreamItem(entry: entry, media: media);
+      }),
+    );
+
+    if (!mounted) return;
+    setState(() {
+      _recentDreams = items;
+      _isLoading = false;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -88,17 +95,55 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                     ),
                     SizedBox(height: ScreenSize.height(context, 0.012)),
-                    ..._dreams.map(
-                          (dream) => Padding(
-                        padding: EdgeInsets.only(
+                    if (_isLoading)
+                      Padding(
+                        padding: EdgeInsets.symmetric(
+                          vertical: ScreenSize.height(context, 0.03),
+                        ),
+                        child: const Center(
+                          child: CircularProgressIndicator(
+                            color: AppColors.activeTab,
+                          ),
+                        ),
+                      )
+                    else if (_recentDreams.isEmpty)
+                      Container(
+                        width: double.infinity,
+                        padding: EdgeInsets.symmetric(
+                          horizontal: ScreenSize.width(context, 0.04),
+                          vertical: ScreenSize.height(context, 0.025),
+                        ),
+                        margin: EdgeInsets.only(
                           bottom: ScreenSize.height(context, 0.012),
                         ),
-                        child: _RecentDreamTile(
-                          dream: dream,
-                          onTap: widget.onOpenSpots,
+                        decoration: BoxDecoration(
+                          color: AppColors.homeTile2.withValues(alpha: 0.45),
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: Text(
+                          'No dreams recorded yet',
+                          textAlign: TextAlign.center,
+                          style: GoogleFonts.inter(
+                            color: AppColors.darkMuted,
+                            fontSize: ScreenSize.width(context, 0.032),
+                          ),
+                        ),
+                      )
+                    else
+                      ..._recentDreams.asMap().entries.map(
+                        (item) => Padding(
+                          padding: EdgeInsets.only(
+                            bottom: ScreenSize.height(context, 0.012),
+                          ),
+                          child: _RecentDreamTile(
+                            item: item.value,
+                            index: item.key,
+                            onTap: item.value.entry.mode == 'canvas'
+                                ? widget.onOpenCanvas
+                                : widget.onOpenSpots,
+                          ),
                         ),
                       ),
-                    ),
                     SizedBox(height: ScreenSize.height(context, 0.005)),
                     Row(
                       children: [
@@ -159,6 +204,13 @@ class _HomeHeader extends StatelessWidget {
 
   final VoidCallback onSettingsTap;
 
+  String get _greeting {
+    final hour = DateTime.now().hour;
+    if (hour < 12) return 'Good morning';
+    if (hour < 17) return 'Good afternoon';
+    return 'Good evening';
+  }
+
   @override
   Widget build(BuildContext context) {
     return Column(
@@ -193,7 +245,7 @@ class _HomeHeader extends StatelessWidget {
           ],
         ),
         Text(
-          'Good evening',
+          _greeting,
           style: GoogleFonts.inter(
             color: AppColors.darkMuted,
             fontSize: ScreenSize.width(context, 0.029),
@@ -278,31 +330,79 @@ class _ModeSwitchButton extends StatelessWidget {
   }
 }
 
-class _Dream {
-  const _Dream({
-    required this.title,
-    required this.date,
-    required this.detail,
-    required this.colors,
+class _RecentDreamItem {
+  const _RecentDreamItem({
+    required this.entry,
+    required this.media,
   });
 
-  final String title;
-  final String date;
-  final String detail;
-  final List<Color> colors;
+  final JournalEntry entry;
+  final List<JournalMedia> media;
 }
 
 class _RecentDreamTile extends StatelessWidget {
   const _RecentDreamTile({
-    required this.dream,
+    required this.item,
+    required this.index,
     required this.onTap,
   });
 
-  final _Dream dream;
+  final _RecentDreamItem item;
+  final int index;
   final VoidCallback onTap;
+
+  static const _months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
+
+  static const _palettes = [
+    [Color(0xFFCB9AFF), Color(0xFF6544B8)],
+    [Color(0xFFE0A5FF), Color(0xFF9A6BD2)],
+    [Color(0xFF86D2C0), Color(0xFF35558F)],
+  ];
+
+  String _formatDate(DateTime date) {
+    final month = _months[date.month - 1];
+    final day = date.day.toString().padLeft(2, '0');
+    return '$month $day, ${date.year}';
+  }
+
+  String _formatDetail() {
+    final photos = item.media.where((m) => m.type == 'photo').length;
+    if (photos > 0) {
+      return '▧  $photos ${photos == 1 ? 'photo' : 'photos'}';
+    }
+
+    final videos = item.media.where((m) => m.type == 'video').length;
+    if (videos > 0) {
+      return '▶  $videos ${videos == 1 ? 'video' : 'videos'}';
+    }
+
+    final audio = item.media.where((m) => m.type == 'audio').length;
+    if (audio > 0) {
+      return '◷  $audio ${audio == 1 ? 'audio' : 'audio clips'}';
+    }
+
+    return item.entry.mode == 'canvas' ? '✎  Canvas' : '☰  Spots On';
+  }
 
   @override
   Widget build(BuildContext context) {
+    final colors = _palettes[index % _palettes.length];
+    final title =
+        item.entry.title.trim().isEmpty ? 'Untitled dream' : item.entry.title;
+
     return Material(
       color: const Color(0xFFF0E9FF),
       borderRadius: BorderRadius.circular(16),
@@ -324,7 +424,7 @@ class _RecentDreamTile extends StatelessWidget {
                     gradient: LinearGradient(
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
-                      colors: dream.colors,
+                      colors: colors,
                     ),
                     borderRadius: BorderRadius.circular(10),
                   ),
@@ -336,7 +436,7 @@ class _RecentDreamTile extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        dream.title,
+                        title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: GoogleFonts.inter(
@@ -347,14 +447,14 @@ class _RecentDreamTile extends StatelessWidget {
                       ),
                       SizedBox(height: ScreenSize.height(context, 0.003)),
                       Text(
-                        dream.date,
+                        _formatDate(item.entry.createdAt),
                         style: GoogleFonts.inter(
                           color: const Color(0xFF655D7C),
                           fontSize: ScreenSize.width(context, 0.027),
                         ),
                       ),
                       Text(
-                        dream.detail,
+                        _formatDetail(),
                         style: GoogleFonts.inter(
                           color: const Color(0xFF655D7C),
                           fontSize: ScreenSize.width(context, 0.025),
