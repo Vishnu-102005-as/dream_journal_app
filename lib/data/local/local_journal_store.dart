@@ -5,230 +5,232 @@ import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:uuid/uuid.dart';
 
+import 'journal_entry.dart';
+
 class LocalJournalStore {
-  LocalJournalStore._();
+  LocalJournalStore();
 
-  static final LocalJournalStore instance = LocalJournalStore._();
+  static const _databaseName = 'dream_journal.db';
+  static const _databaseVersion = 1;
+  static const _uuid = Uuid();
 
-  final Uuid _uuid = const Uuid();
   Database? _database;
+
+  Future<void> init() async {
+    await database;
+  }
 
   Future<Database> get database async {
     if (_database != null) return _database!;
-    final dbPath = p.join(await getDatabasesPath(), 'dream_journal.db');
+
+    final databasePath = p.join(
+      await getDatabasesPath(),
+      _databaseName,
+    );
 
     _database = await openDatabase(
-      dbPath,
-      version: 1,
-      onCreate: (db, version) async {
-        await db.execute('''
-        CREATE TABLE CANVASES(
-          id TEXT PRIMARY KEY,
-          title TEXT NOT NULL,
-          created_at TEXT NOT NULL,
-          updated_at TEXT NOT NULL
-        )
-        ''');
-
-        await db.execute('''
-          CREATE TABLE entries (
-            id TEXT PRIMARY KEY,
-            mode TEXT NOT NULL,
-            kind TEXT NOT NULL,
-            title TEXT,
-            body TEXT,
-            dream_date TEXT NOT NULL,
-            created_at TEXT NOT NULL,
-            updated_at TEXT NOT NULL,
-
-            canvas_id TEXT,
-            x REAL,
-            y REAL,
-            width REAL,
-            height REAL,
-            rotation REAL NOT NULL DEFAULT 0,
-            z_index INTEGER NOT NULL DEFAULT 0,
-
-            media_path TEXT,
-            media_mime_type TEXT,
-            media_duration_ms INTEGER,
-
-            FOREIGN KEY (canvas_id) REFERENCES canvases(id)
-              ON DELETE CASCADE
-          )
-        ''');
-
-        await db.execute(
-          'CREATE INDEX entries_mode_date ON entries(mode, dream_date)',
-        );
-
-        await db.execute(
-          'CREATE INDEX entries_canvas_z ON entries(canvas_id, z_index)',
-        );
+      databasePath,
+      version: _databaseVersion,
+      onConfigure: (db) async {
+        await db.execute('PRAGMA foreign_keys = ON');
       },
+      onCreate: _createSchema,
     );
+
     return _database!;
   }
 
-  Future<String> createCanvas({String title = 'My Dream Canvas'}) async {
-    final db = await database;
-    final id = _uuid.v4();
-    final now = DateTime.now().toIso8601String();
+  Future<void> _createSchema(Database db, int version) async {
+    await db.execute('''
+      CREATE TABLE canvases (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
 
-    await db.insert('canvases', {
-      'id': id,
-      'title': title,
-      'created_at': now,
-      'updated_at': now,
-    });
-    return id;
-  }
+    await db.execute('''
+      CREATE TABLE entries (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        body TEXT NOT NULL,
+        mode TEXT NOT NULL CHECK (mode IN ('canvas', 'spots')),
+        created_at TEXT NOT NULL,
+        canvas_id TEXT,
+        x REAL NOT NULL DEFAULT 0,
+        y REAL NOT NULL DEFAULT 0,
+        width REAL NOT NULL DEFAULT 200,
+        height REAL NOT NULL DEFAULT 150,
+        rotation REAL NOT NULL DEFAULT 0,
+        z_index INTEGER NOT NULL DEFAULT 0,
+        FOREIGN KEY (canvas_id) REFERENCES canvases(id) ON DELETE CASCADE
+      )
+    ''');
 
-  Future<String> saveText({
-    required String mode,
-    required String text,
-    required DateTime dreamDate,
-    String? title,
-    String? canvasId,
-    double? x,
-    double? y,
-    double? width,
-    double? height,
-    double rotation = 0,
-    int zIndex = 0,
-  }) async {
-    final db = await database;
-    final id = _uuid.v4();
-    final now = DateTime.now().toIso8601String();
+    await db.execute('''
+      CREATE TABLE media (
+        id TEXT PRIMARY KEY,
+        entry_id TEXT NOT NULL,
+        type TEXT NOT NULL CHECK (type IN ('photo', 'video', 'audio')),
+        file_path TEXT NOT NULL,
+        original_name TEXT NOT NULL,
+        imported_at TEXT NOT NULL,
+        FOREIGN KEY (entry_id) REFERENCES entries(id) ON DELETE CASCADE
+      )
+    ''');
 
-    await db.insert('entries', {
-      'id': id,
-      'mode': mode,
-      'kind': 'text',
-      'title': title,
-      'body': text,
-      'dream_date': _dateOnly(dreamDate),
-      'created_at': now,
-      'updated_at': now,
-      'canvas_id': canvasId,
-      'x': x,
-      'y': y,
-      'width': width,
-      'height': height,
-      'rotation': rotation,
-      'z_index': zIndex,
-    });
-    return id;
-  }
-
-  Future<String> importMedia({
-    required File sourceFile,
-    required String kind,
-    required DateTime dreamDate,
-    required String mode,
-    String? canvasId,
-    String? title,
-    String? mimeType,
-    int? durationMs,
-    double? x,
-    double? y,
-    double? width,
-    double? height,
-    double rotation = 0,
-    int zIndex = 0,
-  }) async {
-    if (!{'image', 'video', 'audio'}.contains(kind)) {
-      throw ArgumentError.value(kind, 'kind', 'Unsupported media type');
-    }
-    final documents = await getApplicationDocumentsDirectory();
-    final mediaDir = Directory(
-      p.join(documents.path, 'dream_journal', 'media'),
+    await db.execute(
+      'CREATE INDEX entries_created_at_idx ON entries(created_at)',
     );
-    await mediaDir.create(recursive: true);
+    await db.execute(
+      'CREATE INDEX media_entry_id_idx ON media(entry_id)',
+    );
+  }
+
+  Future<void> createCanvas({
+    required String id,
+    required String title,
+  }) async {
+    final now = DateTime.now().toIso8601String();
+
+    await (await database).insert('canvases', {
+      'id': id,
+      'title': title,
+      'created_at': now,
+      'updated_at': now,
+    });
+  }
+
+  Future<void> saveEntry(JournalEntry entry) async {
+    await (await database).insert(
+      'entries',
+      entry.toMap(),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<List<JournalEntry>> getRecentEntries({int limit = 3}) async {
+    final rows = await (await database).query(
+      'entries',
+      orderBy: 'created_at DESC',
+      limit: limit,
+    );
+
+    return rows.map(JournalEntry.fromMap).toList();
+  }
+
+  Future<List<JournalEntry>> getEntriesForMode(String mode) async {
+    final rows = await (await database).query(
+      'entries',
+      where: 'mode = ?',
+      whereArgs: [mode],
+      orderBy: 'created_at DESC',
+    );
+
+    return rows.map(JournalEntry.fromMap).toList();
+  }
+
+  /// Copies a selected media file into the app's private storage,
+  /// then records its path in SQLite.
+  Future<JournalMedia> importMedia({
+    required String entryId,
+    required String sourcePath,
+    required String type,
+  }) async {
+    if (!['photo', 'video', 'audio'].contains(type)) {
+      throw ArgumentError.value(type, 'type', 'Unsupported media type');
+    }
+
+    final source = File(sourcePath);
+    if (!await source.exists()) {
+      throw FileSystemException('Selected media file not found', sourcePath);
+    }
+
+    final mediaDirectory = await getApplicationDocumentsDirectory();
+    final journalDirectory = Directory(
+      p.join(mediaDirectory.path, 'dream_journal_media'),
+    );
+    await journalDirectory.create(recursive: true);
+
     final id = _uuid.v4();
-    final extension = p.extension(sourceFile.path);
-    final destination = File(p.join(mediaDir.path, '$id$extension'));
+    final originalName = p.basename(sourcePath);
+    final extension = p.extension(originalName);
+    final destinationPath = p.join(
+      journalDirectory.path,
+      '$id$extension',
+    );
 
-    await sourceFile.copy(destination.path);
+    await source.copy(destinationPath);
+
+    final media = JournalMedia(
+      id: id,
+      entryId: entryId,
+      type: type,
+      filePath: destinationPath,
+      originalName: originalName,
+      importedAt: DateTime.now(),
+    );
+
     try {
-      final db = await database;
-      final now = DateTime.now().toIso8601String();
-      await db.insert('entries', {
-        'id': id,
-        'mode': mode,
-        'kind': kind,
-        'title': title,
-        'dream_date': _dateOnly(dreamDate),
-        'created_at': now,
-        'updated_at': now,
-        'canvas_id': canvasId,
-        'x': x,
-        'y': y,
-        'width': width,
-        'height': height,
-        'rotation': rotation,
-        'z_index': zIndex,
-        'media_path': destination.path,
-        'media_mime_type': mimeType,
-        'media_duration_ms': durationMs,
+      await (await database).insert('media', {
+        'id': media.id,
+        'entry_id': media.entryId,
+        'type': media.type,
+        'file_path': media.filePath,
+        'original_name': media.originalName,
+        'imported_at': media.importedAt.toIso8601String(),
       });
-
-      return id;
     } catch (_) {
-      if (await destination.exists()) {
-        await destination.delete();
-      }
+      await File(destinationPath).delete();
       rethrow;
     }
+
+    return media;
   }
 
-  Future<List<Map<String, Object?>>> loadCanvas(String canvasId) async {
-    final db = await database;
-    return db.query(
-      'entries',
-      where: 'canvas_id = ?',
-      whereArgs: [canvasId],
-      orderBy: 'z_index ASC',
+  Future<List<JournalMedia>> getMediaForEntry(String entryId) async {
+    final rows = await (await database).query(
+      'media',
+      where: 'entry_id = ?',
+      whereArgs: [entryId],
+      orderBy: 'imported_at ASC',
     );
+
+    return rows.map(JournalMedia.fromMap).toList();
   }
 
-  Future<List<Map<String, Object?>>> loadSpotsForMonth(DateTime month) async {
-    final db = await database;
-    final monthPrefix =
-        '${month.year.toString().padLeft(4, '0')}-'
-        '${month.month.toString().padLeft(2, '0')}';
-
-    return db.query(
-      'entries',
-      where: 'mode = ? AND dream_date LIKE ?',
-      whereArgs: ['spots', '$monthPrefix%'],
-      orderBy: 'dream_date DESC, created_at DESC',
-    );
-  }
-
-  Future<void> deleteEntry(String id) async {
+  Future<void> deleteMedia(String mediaId) async {
     final db = await database;
     final rows = await db.query(
-      'entries',
-      columns: ['media_path'],
+      'media',
+      columns: ['file_path'],
       where: 'id = ?',
-      whereArgs: [id],
+      whereArgs: [mediaId],
       limit: 1,
     );
 
     if (rows.isEmpty) return;
 
-    final mediaPath = rows.first['media_path'] as String?;
-    await db.delete('entries', where: 'id = ?', whereArgs: [id]);
+    await db.delete('media', where: 'id = ?', whereArgs: [mediaId]);
 
-    if (mediaPath != null) {
-      final file = File(mediaPath);
-      if (await file.exists()) await file.delete();
+    final file = File(rows.first['file_path'] as String);
+    if (await file.exists()) {
+      await file.delete();
     }
   }
 
-  String _dateOnly(DateTime date) =>
-      '${date.year.toString().padLeft(4, '0')}-'
-      '${date.month.toString().padLeft(2, '0')}-'
-      '${date.day.toString().padLeft(2, '0')}';
+  Future<void> deleteEntry(String entryId) async {
+    final db = await database;
+    final media = await getMediaForEntry(entryId);
+
+    await db.delete('entries', where: 'id = ?', whereArgs: [entryId]);
+
+    for (final item in media) {
+      final file = File(item.filePath);
+      if (await file.exists()) {
+        await file.delete();
+      }
+    }
+  }
 }

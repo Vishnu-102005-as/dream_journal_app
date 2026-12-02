@@ -5,6 +5,8 @@ import 'data/local/local_journal_store.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await LocalJournalStore.instance.database;
-  runApp(const DreamJournalApp());
+  final journalStore = LocalJournalStore();
+  await journalStore.init();
+
+  runApp(DreamJournalApp(journalStore: journalStore));
 }
