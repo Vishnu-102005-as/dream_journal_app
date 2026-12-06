@@ -99,13 +99,10 @@ class _CalenderViewSpotsScreenState extends State<CalenderViewSpotsScreen> {
     return _monthEntries.map((item) => item.entry.createdAt.day).toSet();
   }
 
-  _CalendarStoryItem? get _selectedDayStory {
-    for (final item in _monthEntries) {
-      if (item.entry.createdAt.day == _selectedDay) {
-        return item;
-      }
-    }
-    return null;
+  List<_CalendarStoryItem> get _selectedDayStories {
+    return _monthEntries
+        .where((item) => item.entry.createdAt.day == _selectedDay)
+        .toList();
   }
 
   String get _monthLabel =>
@@ -209,8 +206,16 @@ class _CalenderViewSpotsScreenState extends State<CalenderViewSpotsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final story = _selectedDayStory;
-    final detail = story != null ? _formatDetail(story) : null;
+    final dayStories = _selectedDayStories.map((item) {
+      final detail = _formatDetail(item);
+      return SelectedDayStoryData(
+        title: item.entry.title,
+        detailIcon: detail.$1,
+        detailText: detail.$2,
+        timeText: _formatTime(item.entry.createdAt),
+        onTap: () => _openStory(item),
+      );
+    }).toList();
 
     return Scaffold(
       body: DecoratedBox(
@@ -254,23 +259,8 @@ class _CalenderViewSpotsScreenState extends State<CalenderViewSpotsScreen> {
                             )
                           : SelectedDayStoryPanel(
                               dateLabel: _selectedDateLabel,
-                              title: story?.entry.title,
-                              detailIcon: detail?.$1,
-                              detailText: detail?.$2,
-                              timeText: story != null
-                                  ? _formatTime(story.entry.createdAt)
-                                  : null,
-                              hasStory: story != null,
-                              onOpenStory: () {
-                                if (story != null) _openStory(story);
-                              },
-                              onEditOrAdd: () {
-                                if (story != null) {
-                                  _openStory(story);
-                                } else {
-                                  _addStoryForSelectedDay();
-                                }
-                              },
+                              stories: dayStories,
+                              onAddStory: _addStoryForSelectedDay,
                             ),
                       SizedBox(height: ScreenSize.height(context, 0.02)),
                     ],

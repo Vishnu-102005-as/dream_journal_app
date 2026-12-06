@@ -34,15 +34,18 @@ class AddToCanvasHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Text(
-          'Add to canvas',
-          style: GoogleFonts.cormorantGaramond(
-            color: AppColors.lightText,
-            fontSize: ScreenSize.width(context, 0.07),
-            fontWeight: FontWeight.w600,
+        Expanded(
+          child: Text(
+            'Add to canvas',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: GoogleFonts.cormorantGaramond(
+              color: AppColors.lightText,
+              fontSize: ScreenSize.width(context, 0.07),
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ),
-        const Spacer(),
         IconButton(
           onPressed: onClose,
           icon: Icon(

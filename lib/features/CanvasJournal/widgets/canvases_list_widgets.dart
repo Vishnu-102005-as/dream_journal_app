@@ -33,15 +33,18 @@ class CanvasesListHeader extends StatelessWidget {
             visualDensity: VisualDensity.compact,
           ),
           SizedBox(width: ScreenSize.width(context, 0.015)),
-          Text(
-            'All Canvases',
-            style: GoogleFonts.cormorantGaramond(
-              color: AppColors.darkText,
-              fontWeight: FontWeight.w600,
-              fontSize: ScreenSize.width(context, 0.064),
+          Expanded(
+            child: Text(
+              'All Canvases',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: GoogleFonts.cormorantGaramond(
+                color: AppColors.darkText,
+                fontWeight: FontWeight.w600,
+                fontSize: ScreenSize.width(context, 0.064),
+              ),
             ),
           ),
-          const Spacer(),
           Material(
             color: AppColors.addButton,
             shape: const CircleBorder(),

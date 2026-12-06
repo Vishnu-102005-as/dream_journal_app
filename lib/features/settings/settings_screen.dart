@@ -31,63 +31,117 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _loadLockStatus() async {
-    final hasPasscode = await _passcodeStorage.hasPasscode();
+    final enabled = await _passcodeStorage.isAppLockEnabled();
     if (!mounted) return;
     setState(() {
-      _appLockEnabled = hasPasscode;
+      _appLockEnabled = enabled;
     });
   }
 
-  Future<void> _changePasscode() async {
-    final controller = TextEditingController();
+  Future<void> _toggleAppLock(bool value) async {
+    setState(() => _appLockEnabled = value);
+    await _passcodeStorage.setAppLockEnabled(value);
+  }
 
-    final passcode = await showDialog<String>(
+  Future<void> _changePasscode() async {
+    final hasExisting = await _passcodeStorage.hasPasscode();
+    if (!mounted) return;
+
+    final currentController = TextEditingController();
+    final nextController = TextEditingController();
+    final confirmController = TextEditingController();
+    String? errorMessage;
+
+    final saved = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: AppColors.panel,
-        title: Text(
-          'Change passcode',
-          style: GoogleFonts.cormorantGaramond(
-            color: AppColors.lightText,
-            fontWeight: FontWeight.w600,
-            fontSize: 24,
-          ),
-        ),
-        content: TextField(
-          controller: controller,
-          keyboardType: TextInputType.number,
-          obscureText: true,
-          maxLength: 6,
-          autofocus: true,
-          style: GoogleFonts.inter(color: AppColors.lightBody),
-          decoration: InputDecoration(
-            hintText: 'Enter 6-digit passcode',
-            hintStyle: GoogleFonts.inter(color: AppColors.placeholder),
-            filled: true,
-            fillColor: AppColors.field,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(color: AppColors.border),
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          backgroundColor: AppColors.panel,
+          title: Text(
+            'Change passcode',
+            style: GoogleFonts.cormorantGaramond(
+              color: AppColors.lightText,
+              fontWeight: FontWeight.w600,
+              fontSize: 24,
             ),
           ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (hasExisting) ...[
+                _PasscodeField(
+                  controller: currentController,
+                  hint: 'Current 6-digit passcode',
+                ),
+                SizedBox(height: ScreenSize.height(context, 0.01)),
+              ],
+              _PasscodeField(
+                controller: nextController,
+                hint: 'New 6-digit passcode',
+              ),
+              SizedBox(height: ScreenSize.height(context, 0.01)),
+              _PasscodeField(
+                controller: confirmController,
+                hint: 'Confirm new passcode',
+              ),
+              if (errorMessage != null) ...[
+                SizedBox(height: ScreenSize.height(context, 0.008)),
+                Text(
+                  errorMessage!,
+                  style: GoogleFonts.inter(
+                    color: Colors.red.shade700,
+                    fontSize: ScreenSize.width(context, 0.03),
+                  ),
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: AppColors.primary),
+              onPressed: () async {
+                if (hasExisting) {
+                  final ok = await _passcodeStorage.verifyPasscode(
+                    currentController.text.trim(),
+                  );
+                  if (!ok) {
+                    setDialogState(
+                      () => errorMessage = 'Current passcode is incorrect.',
+                    );
+                    return;
+                  }
+                }
+                final next = nextController.text.trim();
+                final confirm = confirmController.text.trim();
+                if (next.length != 6 || int.tryParse(next) == null) {
+                  setDialogState(
+                    () => errorMessage = 'Enter a valid 6-digit passcode.',
+                  );
+                  return;
+                }
+                if (next != confirm) {
+                  setDialogState(
+                    () => errorMessage = 'New passcodes do not match.',
+                  );
+                  return;
+                }
+                await _passcodeStorage.savePasscode(next);
+                await _passcodeStorage.setAppLockEnabled(true);
+                if (!context.mounted) return;
+                Navigator.of(context).pop(true);
+              },
+              child: const Text('Save'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: AppColors.primary),
-            onPressed: () => Navigator.of(context).pop(controller.text.trim()),
-            child: const Text('Save'),
-          ),
-        ],
       ),
     );
 
-    if (passcode == null || passcode.length != 6) return;
-    await _passcodeStorage.savePasscode(passcode);
-    if (!mounted) return;
+    if (saved != true || !mounted) return;
     setState(() => _appLockEnabled = true);
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Passcode updated')),
@@ -142,9 +196,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             subtitle:
                                 'Require a passcode to open Dream Journal',
                             value: _appLockEnabled,
-                            onChanged: (value) {
-                              setState(() => _appLockEnabled = value);
-                            },
+                            onChanged: _toggleAppLock,
                           ),
                           SizedBox(height: ScreenSize.height(context, 0.024)),
                           const SettingsSectionTitle(
@@ -164,6 +216,38 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PasscodeField extends StatelessWidget {
+  const _PasscodeField({
+    required this.controller,
+    required this.hint,
+  });
+
+  final TextEditingController controller;
+  final String hint;
+
+  @override
+  Widget build(BuildContext context) {
+    return TextField(
+      controller: controller,
+      keyboardType: TextInputType.number,
+      obscureText: true,
+      maxLength: 6,
+      style: GoogleFonts.inter(color: AppColors.lightBody),
+      decoration: InputDecoration(
+        hintText: hint,
+        hintStyle: GoogleFonts.inter(color: AppColors.placeholder),
+        counterText: '',
+        filled: true,
+        fillColor: AppColors.field,
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: AppColors.border),
         ),
       ),
     );

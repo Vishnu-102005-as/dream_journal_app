@@ -5,6 +5,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/screen_size.dart';
 import '../../data/local/journal_entry.dart';
 import '../../data/local/local_journal_store.dart';
+import '../CanvasJournal/story_detail.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
@@ -140,9 +141,26 @@ class _HomeScreenState extends State<HomeScreen> {
                           child: _RecentDreamTile(
                             item: item.value,
                             index: item.key,
-                            onTap: item.value.entry.mode == 'canvas'
-                                ? widget.onOpenCanvas
-                                : widget.onOpenSpots,
+                            onTap: () async {
+                              final dream = item.value;
+                              if (dream.entry.mode == 'canvas') {
+                                widget.onOpenCanvas();
+                                return;
+                              }
+                              final changed =
+                                  await Navigator.of(context).push<bool>(
+                                MaterialPageRoute<bool>(
+                                  builder: (_) => StoryDetailScreen(
+                                    journalStore: widget.journalStore,
+                                    entry: dream.entry,
+                                    media: dream.media,
+                                  ),
+                                ),
+                              );
+                              if (changed == true) {
+                                await _loadRecentDreams();
+                              }
+                            },
                           ),
                         ),
                       ),
@@ -502,7 +520,6 @@ class _ModeCard extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(16),
         child: Ink(
-          height: ScreenSize.height(context, 0.13),
           padding: EdgeInsets.all(ScreenSize.width(context, 0.03)),
           decoration: BoxDecoration(
             gradient: LinearGradient(
@@ -512,35 +529,48 @@ class _ModeCard extends StatelessWidget {
             ),
             borderRadius: BorderRadius.circular(16),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(
-                icon,
-                color: AppColors.darkText,
-                size: ScreenSize.width(context, 0.05),
-              ),
-              const Spacer(),
-              Text(
-                title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: GoogleFonts.cormorantGaramond(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minHeight: ScreenSize.height(context, 0.1),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Icon(
+                  icon,
                   color: AppColors.darkText,
-                  fontWeight: FontWeight.w600,
-                  fontSize: ScreenSize.width(context, 0.039),
+                  size: ScreenSize.width(context, 0.05),
                 ),
-              ),
-              Text(
-                subtitle,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: GoogleFonts.inter(
-                  color: AppColors.darkText.withValues(alpha: 0.8),
-                  fontSize: ScreenSize.width(context, 0.025),
+                SizedBox(height: ScreenSize.height(context, 0.014)),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.cormorantGaramond(
+                        color: AppColors.darkText,
+                        fontWeight: FontWeight.w600,
+                        fontSize: ScreenSize.width(context, 0.039),
+                      ),
+                    ),
+                    Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.inter(
+                        color: AppColors.darkText.withValues(alpha: 0.8),
+                        fontSize: ScreenSize.width(context, 0.025),
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

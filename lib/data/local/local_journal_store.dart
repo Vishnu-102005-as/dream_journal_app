@@ -11,7 +11,7 @@ class LocalJournalStore {
   LocalJournalStore();
 
   static const _databaseName = 'dream_journal.db';
-  static const _databaseVersion = 1;
+  static const _databaseVersion = 2;
   static const _uuid = Uuid();
 
   Database? _database;
@@ -35,20 +35,63 @@ class LocalJournalStore {
         await db.execute('PRAGMA foreign_keys = ON');
       },
       onCreate: _createSchema,
+      onUpgrade: (db, oldVersion, newVersion) async {
+        await _migrateLegacySchemaIfNeeded(db);
+      },
+      onOpen: (db) async {
+        await _migrateLegacySchemaIfNeeded(db);
+      },
     );
 
     return _database!;
   }
 
+  Future<void> _migrateLegacySchemaIfNeeded(Database db) async {
+    final columns = await db.rawQuery('PRAGMA table_info(entries)');
+    final columnNames = columns.map((c) => c['name'] as String).toSet();
+
+    const expectedColumns = {
+      'id',
+      'title',
+      'body',
+      'mode',
+      'created_at',
+      'canvas_id',
+      'x',
+      'y',
+      'width',
+      'height',
+      'rotation',
+      'z_index',
+    };
+
+    final hasLegacyColumns =
+        columnNames.difference(expectedColumns).isNotEmpty ||
+        !expectedColumns.every(columnNames.contains);
+
+    if (!hasLegacyColumns) return;
+
+    await db.execute('PRAGMA foreign_keys = OFF');
+    await db.execute('DROP TABLE IF EXISTS media');
+    await db.execute('DROP TABLE IF EXISTS entries');
+    await _createEntriesAndMediaTables(db);
+    await db.execute('PRAGMA foreign_keys = ON');
+  }
+
   Future<void> _createSchema(Database db, int version) async {
     await db.execute('''
-      CREATE TABLE canvases (
+      CREATE TABLE IF NOT EXISTS canvases (
         id TEXT PRIMARY KEY,
         title TEXT NOT NULL,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
       )
     ''');
+
+    await _createEntriesAndMediaTables(db);
+  }
+
+  Future<void> _createEntriesAndMediaTables(Database db) async {
 
     await db.execute('''
       CREATE TABLE entries (
@@ -81,10 +124,10 @@ class LocalJournalStore {
     ''');
 
     await db.execute(
-      'CREATE INDEX entries_created_at_idx ON entries(created_at)',
+      'CREATE INDEX IF NOT EXISTS entries_created_at_idx ON entries(created_at)',
     );
     await db.execute(
-      'CREATE INDEX media_entry_id_idx ON media(entry_id)',
+      'CREATE INDEX IF NOT EXISTS media_entry_id_idx ON media(entry_id)',
     );
   }
 
@@ -122,6 +165,27 @@ class LocalJournalStore {
     return rows.map(JournalEntry.fromMap).toList();
   }
 
+  Future<JournalCanvas?> getCanvasById(String canvasId) async {
+    final rows = await (await database).query(
+      'canvases',
+      where: 'id = ?',
+      whereArgs: [canvasId],
+      limit: 1,
+    );
+
+    if (rows.isEmpty) return null;
+    return JournalCanvas.fromMap(rows.first);
+  }
+
+  Future<void> touchCanvas(String canvasId) async {
+    await (await database).update(
+      'canvases',
+      {'updated_at': DateTime.now().toIso8601String()},
+      where: 'id = ?',
+      whereArgs: [canvasId],
+    );
+  }
+
   Future<void> deleteCanvas(String canvasId) async {
     await (await database).delete(
       'canvases',
@@ -131,11 +195,22 @@ class LocalJournalStore {
   }
 
   Future<void> saveEntry(JournalEntry entry) async {
-    await (await database).insert(
+    final db = await database;
+    final data = entry.toMap();
+    final updatedCount = await db.update(
       'entries',
-      entry.toMap(),
-      conflictAlgorithm: ConflictAlgorithm.replace,
+      data,
+      where: 'id = ?',
+      whereArgs: [entry.id],
     );
+
+    if (updatedCount == 0) {
+      await db.insert('entries', data);
+    }
+
+    if (entry.canvasId != null) {
+      await touchCanvas(entry.canvasId!);
+    }
   }
 
   Future<List<JournalEntry>> getRecentEntries({int limit = 3}) async {

@@ -26,27 +26,34 @@ class AddToCanvasPopup extends StatelessWidget {
     required VoidCallback onSelectVideo,
     required VoidCallback onSelectVoice,
     required VoidCallback onSelectText,
-  }) {
-    return showModalBottomSheet<void>(
+  }) async {
+    final choice = await showModalBottomSheet<String>(
       context: context,
       backgroundColor: Colors.transparent,
       barrierColor: AppColors.canvasDim,
       isScrollControlled: true,
       builder: (sheetContext) {
-        void handleChoice(VoidCallback callback) {
-          Navigator.of(sheetContext).pop();
-          callback();
-        }
-
         return AddToCanvasPopup(
-          onSelectPhoto: () => handleChoice(onSelectPhoto),
-          onSelectVideo: () => handleChoice(onSelectVideo),
-          onSelectVoice: () => handleChoice(onSelectVoice),
-          onSelectText: () => handleChoice(onSelectText),
+          onSelectPhoto: () => Navigator.of(sheetContext).pop('photo'),
+          onSelectVideo: () => Navigator.of(sheetContext).pop('video'),
+          onSelectVoice: () => Navigator.of(sheetContext).pop('voice'),
+          onSelectText: () => Navigator.of(sheetContext).pop('text'),
           onClose: () => Navigator.of(sheetContext).pop(),
         );
       },
     );
+
+    if (!context.mounted || choice == null) return;
+    switch (choice) {
+      case 'photo':
+        onSelectPhoto();
+      case 'video':
+        onSelectVideo();
+      case 'voice':
+        onSelectVoice();
+      case 'text':
+        onSelectText();
+    }
   }
 
   @override
@@ -67,42 +74,44 @@ class AddToCanvasPopup extends StatelessWidget {
       ),
       child: SafeArea(
         top: false,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const PopupDragHandle(),
-            SizedBox(height: ScreenSize.height(context, 0.02)),
-            AddToCanvasHeader(onClose: onClose),
-            SizedBox(height: ScreenSize.height(context, 0.02)),
-            AddToCanvasOptionTile(
-              icon: Icons.image_outlined,
-              title: 'Photo',
-              subtitle: 'Add an image from your gallery',
-              onTap: onSelectPhoto,
-            ),
-            SizedBox(height: itemSpacing),
-            AddToCanvasOptionTile(
-              icon: Icons.videocam_outlined,
-              title: 'Video',
-              subtitle: 'Add a video from your gallery',
-              onTap: onSelectVideo,
-            ),
-            SizedBox(height: itemSpacing),
-            AddToCanvasOptionTile(
-              icon: Icons.mic_none_outlined,
-              title: 'Voice note',
-              subtitle: 'Record a voice note',
-              onTap: onSelectVoice,
-            ),
-            SizedBox(height: itemSpacing),
-            AddToCanvasOptionTile(
-              icon: Icons.title_rounded,
-              title: 'Text',
-              subtitle: 'Add a note or thought',
-              onTap: onSelectText,
-            ),
-          ],
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const PopupDragHandle(),
+              SizedBox(height: ScreenSize.height(context, 0.02)),
+              AddToCanvasHeader(onClose: onClose),
+              SizedBox(height: ScreenSize.height(context, 0.02)),
+              AddToCanvasOptionTile(
+                icon: Icons.image_outlined,
+                title: 'Photo',
+                subtitle: 'Add an image from your gallery',
+                onTap: onSelectPhoto,
+              ),
+              SizedBox(height: itemSpacing),
+              AddToCanvasOptionTile(
+                icon: Icons.videocam_outlined,
+                title: 'Video',
+                subtitle: 'Add a video from your gallery',
+                onTap: onSelectVideo,
+              ),
+              SizedBox(height: itemSpacing),
+              AddToCanvasOptionTile(
+                icon: Icons.mic_none_outlined,
+                title: 'Voice note',
+                subtitle: 'Record a voice note',
+                onTap: onSelectVoice,
+              ),
+              SizedBox(height: itemSpacing),
+              AddToCanvasOptionTile(
+                icon: Icons.title_rounded,
+                title: 'Text',
+                subtitle: 'Add a note or thought',
+                onTap: onSelectText,
+              ),
+            ],
+          ),
         ),
       ),
     );

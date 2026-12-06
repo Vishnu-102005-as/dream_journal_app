@@ -1,10 +1,15 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/screen_size.dart';
 import '../../data/local/journal_entry.dart';
 import '../../data/local/local_journal_store.dart';
+import '../CanvasJournal/canvas_voice_screen.dart';
 import 'widgets/add_story_widgets.dart';
 
 class AddStoryScreen extends StatefulWidget {
@@ -39,9 +44,12 @@ class _AddStoryScreenState extends State<AddStoryScreen> {
     'Dec',
   ];
 
+  final ImagePicker _picker = ImagePicker();
+  final TextEditingController _storyController = TextEditingController();
+  final List<_PendingMedia> _pendingMedia = [];
+
   late DateTime _selectedDate;
   String? _selectedMediaType;
-  final TextEditingController _storyController = TextEditingController();
   int _characterCount = 0;
   bool _isSaving = false;
 
@@ -89,18 +97,70 @@ class _AddStoryScreenState extends State<AddStoryScreen> {
     });
   }
 
-  void _toggleMediaType(String type) {
-    setState(() {
-      _selectedMediaType = _selectedMediaType == type ? null : type;
-    });
+  Future<void> _handleMediaSelect(String type) async {
+    setState(() => _selectedMediaType = type);
+
+    switch (type) {
+      case 'photo':
+        final picked = await _picker.pickImage(source: ImageSource.gallery);
+        if (picked != null && mounted) {
+          setState(() {
+            _pendingMedia.add(
+              _PendingMedia(
+                type: 'photo',
+                path: picked.path,
+                label: picked.name,
+              ),
+            );
+          });
+        }
+      case 'video':
+        final picked = await _picker.pickVideo(source: ImageSource.gallery);
+        if (picked != null && mounted) {
+          setState(() {
+            _pendingMedia.add(
+              _PendingMedia(
+                type: 'video',
+                path: picked.path,
+                label: picked.name,
+              ),
+            );
+          });
+        }
+      case 'voice':
+        final result = await Navigator.of(context).push<VoiceRecordingResult>(
+          MaterialPageRoute<VoiceRecordingResult>(
+            builder: (_) => const CanvasVoiceScreen(),
+          ),
+        );
+        if (result != null && mounted) {
+          final mins = result.duration.inMinutes;
+          final secs =
+              (result.duration.inSeconds % 60).toString().padLeft(2, '0');
+          setState(() {
+            _pendingMedia.add(
+              _PendingMedia(
+                type: 'audio',
+                path: result.filePath,
+                label: 'Voice ($mins:$secs)',
+                deleteTempAfterImport: true,
+              ),
+            );
+          });
+        }
+      case 'text':
+        break;
+    }
   }
 
   String _deriveTitle(String body) {
     final firstLine = body.split('\n').first.trim();
     if (firstLine.isEmpty) {
-      return _selectedMediaType != null
-          ? '${_selectedMediaType![0].toUpperCase()}${_selectedMediaType!.substring(1)} dream'
-          : 'Untitled dream';
+      if (_pendingMedia.isNotEmpty) {
+        final type = _pendingMedia.first.type;
+        return '${type[0].toUpperCase()}${type.substring(1)} dream';
+      }
+      return 'Untitled dream';
     }
     if (firstLine.length <= 40) return firstLine;
     return '${firstLine.substring(0, 37)}...';
@@ -109,7 +169,7 @@ class _AddStoryScreenState extends State<AddStoryScreen> {
   Future<void> _saveStory() async {
     if (_isSaving) return;
     final body = _storyController.text.trim();
-    if (body.isEmpty && _selectedMediaType == null) {
+    if (body.isEmpty && _pendingMedia.isEmpty) {
       Navigator.of(context).pop(false);
       return;
     }
@@ -125,6 +185,18 @@ class _AddStoryScreenState extends State<AddStoryScreen> {
     );
 
     await widget.journalStore.saveEntry(entry);
+
+    for (final media in _pendingMedia) {
+      await widget.journalStore.importMedia(
+        entryId: entry.id,
+        sourcePath: media.path,
+        type: media.type,
+      );
+      if (media.deleteTempAfterImport && File(media.path).existsSync()) {
+        await File(media.path).delete();
+      }
+    }
+
     if (!mounted) return;
     Navigator.of(context).pop(true);
   }
@@ -179,8 +251,46 @@ class _AddStoryScreenState extends State<AddStoryScreen> {
                                 ),
                                 StoryMediaSelector(
                                   selectedType: _selectedMediaType,
-                                  onSelectType: _toggleMediaType,
+                                  onSelectType: _handleMediaSelect,
                                 ),
+                                if (_pendingMedia.isNotEmpty) ...[
+                                  SizedBox(
+                                    height: ScreenSize.height(context, 0.012),
+                                  ),
+                                  Wrap(
+                                    spacing: ScreenSize.width(context, 0.02),
+                                    runSpacing:
+                                        ScreenSize.height(context, 0.008),
+                                    children: List.generate(
+                                      _pendingMedia.length,
+                                      (index) {
+                                        final item = _pendingMedia[index];
+                                        return Chip(
+                                          backgroundColor: AppColors.row,
+                                          label: Text(
+                                            item.label,
+                                            style: GoogleFonts.inter(
+                                              color: AppColors.lightText,
+                                              fontSize: ScreenSize.width(
+                                                context,
+                                                0.028,
+                                              ),
+                                            ),
+                                          ),
+                                          deleteIcon: const Icon(
+                                            Icons.close,
+                                            size: 16,
+                                          ),
+                                          onDeleted: () {
+                                            setState(() {
+                                              _pendingMedia.removeAt(index);
+                                            });
+                                          },
+                                        );
+                                      },
+                                    ),
+                                  ),
+                                ],
                                 SizedBox(
                                   height: ScreenSize.height(context, 0.024),
                                 ),
@@ -205,4 +315,18 @@ class _AddStoryScreenState extends State<AddStoryScreen> {
       ),
     );
   }
+}
+
+class _PendingMedia {
+  const _PendingMedia({
+    required this.type,
+    required this.path,
+    required this.label,
+    this.deleteTempAfterImport = false,
+  });
+
+  final String type;
+  final String path;
+  final String label;
+  final bool deleteTempAfterImport;
 }

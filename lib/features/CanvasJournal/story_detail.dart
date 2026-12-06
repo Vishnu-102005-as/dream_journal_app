@@ -1,3 +1,6 @@
+import 'dart:io';
+
+import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -5,6 +8,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/screen_size.dart';
 import '../../data/local/journal_entry.dart';
 import '../../data/local/local_journal_store.dart';
+import 'widgets/media_preview_dialog.dart';
 import 'widgets/story_detail_widgets.dart';
 
 class StoryDetailScreen extends StatefulWidget {
@@ -39,14 +43,31 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
     'Dec',
   ];
 
+  final AudioPlayer _audioPlayer = AudioPlayer();
+
   late JournalEntry _entry;
   bool _isPlayingAudio = false;
   bool _hasChanges = false;
+  Duration? _audioDuration;
 
   @override
   void initState() {
     super.initState();
     _entry = widget.entry;
+    _audioPlayer.onDurationChanged.listen((duration) {
+      if (!mounted) return;
+      setState(() => _audioDuration = duration);
+    });
+    _audioPlayer.onPlayerComplete.listen((_) {
+      if (!mounted) return;
+      setState(() => _isPlayingAudio = false);
+    });
+  }
+
+  @override
+  void dispose() {
+    _audioPlayer.dispose();
+    super.dispose();
   }
 
   String get _formattedDate {
@@ -54,6 +75,14 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
     final month = _shortMonths[date.month - 1];
     final day = date.day.toString().padLeft(2, '0');
     return '$month $day, ${date.year}';
+  }
+
+  String get _formattedAudioDuration {
+    final d = _audioDuration;
+    if (d == null) return '0:00';
+    final minutes = d.inMinutes;
+    final seconds = (d.inSeconds % 60).toString().padLeft(2, '0');
+    return '$minutes:$seconds';
   }
 
   (IconData, String) get _mediaSummary {
@@ -84,7 +113,27 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
     return (Icons.notes_rounded, 'Story');
   }
 
-  bool get _hasAudio => widget.media.any((m) => m.type == 'audio');
+  JournalMedia? get _firstAudio =>
+      widget.media.where((m) => m.type == 'audio').firstOrNull;
+
+  List<JournalMedia> get _visualMedia => widget.media
+      .where((m) => m.type == 'photo' || m.type == 'video')
+      .toList();
+
+  Future<void> _toggleAudio() async {
+    final audio = _firstAudio;
+    if (audio == null || !File(audio.filePath).existsSync()) return;
+
+    if (_isPlayingAudio) {
+      await _audioPlayer.pause();
+      if (!mounted) return;
+      setState(() => _isPlayingAudio = false);
+    } else {
+      await _audioPlayer.play(DeviceFileSource(audio.filePath));
+      if (!mounted) return;
+      setState(() => _isPlayingAudio = true);
+    }
+  }
 
   Future<void> _editStory() async {
     final titleController = TextEditingController(text: _entry.title);
@@ -207,6 +256,7 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
     );
 
     if (action != 'delete' || !mounted) return;
+    await _audioPlayer.stop();
     await widget.journalStore.deleteEntry(_entry.id);
     if (!mounted) return;
     Navigator.of(context).pop(true);
@@ -215,6 +265,7 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final mediaSummary = _mediaSummary;
+    final visualMedia = _visualMedia;
 
     return Scaffold(
       backgroundColor: AppColors.panel,
@@ -273,18 +324,79 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
                                 height: 1.6,
                               ),
                             ),
-                            if (_hasAudio) ...[
+                            if (visualMedia.isNotEmpty) ...[
                               SizedBox(
-                                height: ScreenSize.height(context, 0.028),
+                                height: ScreenSize.height(context, 0.022),
+                              ),
+                              SizedBox(
+                                height: ScreenSize.height(context, 0.11),
+                                child: ListView.separated(
+                                  scrollDirection: Axis.horizontal,
+                                  itemCount: visualMedia.length,
+                                  separatorBuilder: (_, _) => SizedBox(
+                                    width: ScreenSize.width(context, 0.025),
+                                  ),
+                                  itemBuilder: (context, index) {
+                                    final item = visualMedia[index];
+                                    final exists =
+                                        File(item.filePath).existsSync();
+                                    return GestureDetector(
+                                      onTap: () {
+                                        if (!exists) return;
+                                        if (item.type == 'photo') {
+                                          MediaPreviewDialog.showPhoto(
+                                            context,
+                                            item.filePath,
+                                          );
+                                        } else {
+                                          MediaPreviewDialog.showVideo(
+                                            context,
+                                            item.filePath,
+                                          );
+                                        }
+                                      },
+                                      child: ClipRRect(
+                                        borderRadius: BorderRadius.circular(14),
+                                        child: Container(
+                                          width:
+                                              ScreenSize.width(context, 0.24),
+                                          decoration: const BoxDecoration(
+                                            gradient:
+                                                AppColors.cityCloudsGradient,
+                                          ),
+                                          child: item.type == 'photo' && exists
+                                              ? Image.file(
+                                                  File(item.filePath),
+                                                  fit: BoxFit.cover,
+                                                )
+                                              : Center(
+                                                  child: Icon(
+                                                    item.type == 'video'
+                                                        ? Icons
+                                                            .play_circle_filled
+                                                        : Icons.image_outlined,
+                                                    color: AppColors.white,
+                                                    size: ScreenSize.width(
+                                                      context,
+                                                      0.08,
+                                                    ),
+                                                  ),
+                                                ),
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ),
+                            ],
+                            if (_firstAudio != null) ...[
+                              SizedBox(
+                                height: ScreenSize.height(context, 0.024),
                               ),
                               StoryAudioPlayerCard(
                                 isPlaying: _isPlayingAudio,
-                                durationLabel: '0:14',
-                                onTogglePlay: () {
-                                  setState(() {
-                                    _isPlayingAudio = !_isPlayingAudio;
-                                  });
-                                },
+                                durationLabel: _formattedAudioDuration,
+                                onTogglePlay: _toggleAudio,
                               ),
                             ],
                           ],

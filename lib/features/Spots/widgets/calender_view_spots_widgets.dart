@@ -31,17 +31,22 @@ class CalendarMonthHeader extends StatelessWidget {
           ),
           visualDensity: VisualDensity.compact,
         ),
-        const Spacer(),
-        GestureDetector(
-          onTap: onNextMonth,
-          child: Text(
-            monthLabel,
-            style: GoogleFonts.cormorantGaramond(
-              color: AppColors.darkText,
-              fontSize: ScreenSize.width(context, 0.068),
-              fontWeight: FontWeight.w600,
-            ),
+        Text(
+          monthLabel,
+          style: GoogleFonts.cormorantGaramond(
+            color: AppColors.darkText,
+            fontSize: ScreenSize.width(context, 0.068),
+            fontWeight: FontWeight.w600,
           ),
+        ),
+        IconButton(
+          onPressed: onNextMonth,
+          icon: Icon(
+            Icons.chevron_right_rounded,
+            color: AppColors.darkText,
+            size: ScreenSize.width(context, 0.065),
+          ),
+          visualDensity: VisualDensity.compact,
         ),
         const Spacer(),
         IconButton(
@@ -178,30 +183,38 @@ class CalendarMonthGrid extends StatelessWidget {
   }
 }
 
-class SelectedDayStoryPanel extends StatelessWidget {
-  const SelectedDayStoryPanel({
-    required this.dateLabel,
+class SelectedDayStoryData {
+  const SelectedDayStoryData({
     required this.title,
     required this.detailIcon,
     required this.detailText,
     required this.timeText,
-    required this.hasStory,
-    required this.onOpenStory,
-    required this.onEditOrAdd,
+    required this.onTap,
+  });
+
+  final String title;
+  final IconData detailIcon;
+  final String detailText;
+  final String timeText;
+  final VoidCallback onTap;
+}
+
+class SelectedDayStoryPanel extends StatelessWidget {
+  const SelectedDayStoryPanel({
+    required this.dateLabel,
+    required this.stories,
+    required this.onAddStory,
     super.key,
   });
 
   final String dateLabel;
-  final String? title;
-  final IconData? detailIcon;
-  final String? detailText;
-  final String? timeText;
-  final bool hasStory;
-  final VoidCallback onOpenStory;
-  final VoidCallback onEditOrAdd;
+  final List<SelectedDayStoryData> stories;
+  final VoidCallback onAddStory;
 
   @override
   Widget build(BuildContext context) {
+    final hasStory = stories.isNotEmpty;
+
     return Container(
       width: double.infinity,
       padding: EdgeInsets.all(ScreenSize.width(context, 0.042)),
@@ -223,89 +236,105 @@ class SelectedDayStoryPanel extends StatelessWidget {
           ),
           SizedBox(height: ScreenSize.height(context, 0.012)),
           if (hasStory)
-            Material(
-              color: AppColors.row,
-              borderRadius: BorderRadius.circular(18),
-              child: InkWell(
-                onTap: onOpenStory,
-                borderRadius: BorderRadius.circular(18),
-                child: Padding(
-                  padding: EdgeInsets.all(ScreenSize.width(context, 0.03)),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: ScreenSize.width(context, 0.15),
-                        height: ScreenSize.width(context, 0.13),
-                        decoration: BoxDecoration(
-                          gradient: AppColors.cityCloudsGradient,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                      SizedBox(width: ScreenSize.width(context, 0.035)),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: ScreenSize.height(context, 0.22),
+              ),
+              child: ListView.separated(
+                shrinkWrap: true,
+                itemCount: stories.length,
+                separatorBuilder: (_, _) =>
+                    SizedBox(height: ScreenSize.height(context, 0.01)),
+                itemBuilder: (context, index) {
+                  final story = stories[index];
+                  return Material(
+                    color: AppColors.row,
+                    borderRadius: BorderRadius.circular(18),
+                    child: InkWell(
+                      onTap: story.onTap,
+                      borderRadius: BorderRadius.circular(18),
+                      child: Padding(
+                        padding: EdgeInsets.all(ScreenSize.width(context, 0.03)),
+                        child: Row(
                           children: [
-                            Text(
-                              title ?? '',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: GoogleFonts.inter(
-                                color: AppColors.lightText,
-                                fontSize: ScreenSize.width(context, 0.036),
-                                fontWeight: FontWeight.w600,
+                            Container(
+                              width: ScreenSize.width(context, 0.15),
+                              height: ScreenSize.width(context, 0.13),
+                              decoration: BoxDecoration(
+                                gradient: AppColors.cityCloudsGradient,
+                                borderRadius: BorderRadius.circular(12),
                               ),
                             ),
-                            SizedBox(
-                              height: ScreenSize.height(context, 0.004),
-                            ),
-                            Row(
-                              children: [
-                                Icon(
-                                  detailIcon ?? Icons.notes_rounded,
-                                  color: AppColors.lightMuted,
-                                  size: ScreenSize.width(context, 0.035),
-                                ),
-                                SizedBox(
-                                  width: ScreenSize.width(context, 0.012),
-                                ),
-                                Expanded(
-                                  child: Text(
-                                    detailText ?? '',
+                            SizedBox(width: ScreenSize.width(context, 0.035)),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    story.title,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: GoogleFonts.inter(
-                                      color: AppColors.lightMuted,
-                                      fontSize: ScreenSize.width(
-                                        context,
-                                        0.029,
-                                      ),
+                                      color: AppColors.lightText,
+                                      fontSize:
+                                          ScreenSize.width(context, 0.036),
+                                      fontWeight: FontWeight.w600,
                                     ),
                                   ),
-                                ),
-                              ],
-                            ),
-                            SizedBox(
-                              height: ScreenSize.height(context, 0.002),
-                            ),
-                            Text(
-                              timeText ?? '',
-                              style: GoogleFonts.inter(
-                                color: AppColors.lightMuted,
-                                fontSize: ScreenSize.width(context, 0.028),
+                                  SizedBox(
+                                    height: ScreenSize.height(context, 0.004),
+                                  ),
+                                  Row(
+                                    children: [
+                                      Icon(
+                                        story.detailIcon,
+                                        color: AppColors.lightMuted,
+                                        size: ScreenSize.width(context, 0.035),
+                                      ),
+                                      SizedBox(
+                                        width: ScreenSize.width(context, 0.012),
+                                      ),
+                                      Expanded(
+                                        child: Text(
+                                          story.detailText,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: GoogleFonts.inter(
+                                            color: AppColors.lightMuted,
+                                            fontSize: ScreenSize.width(
+                                              context,
+                                              0.029,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  SizedBox(
+                                    height: ScreenSize.height(context, 0.002),
+                                  ),
+                                  Text(
+                                    story.timeText,
+                                    style: GoogleFonts.inter(
+                                      color: AppColors.lightMuted,
+                                      fontSize:
+                                          ScreenSize.width(context, 0.028),
+                                    ),
+                                  ),
+                                ],
                               ),
+                            ),
+                            Icon(
+                              Icons.chevron_right_rounded,
+                              color: AppColors.lightMuted,
+                              size: ScreenSize.width(context, 0.05),
                             ),
                           ],
                         ),
                       ),
-                      Icon(
-                        Icons.chevron_right_rounded,
-                        color: AppColors.lightMuted,
-                        size: ScreenSize.width(context, 0.05),
-                      ),
-                    ],
-                  ),
-                ),
+                    ),
+                  );
+                },
               ),
             )
           else
@@ -335,7 +364,7 @@ class SelectedDayStoryPanel extends StatelessWidget {
               color: AppColors.editButton,
               borderRadius: BorderRadius.circular(24),
               child: InkWell(
-                onTap: onEditOrAdd,
+                onTap: hasStory ? stories.first.onTap : onAddStory,
                 borderRadius: BorderRadius.circular(24),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
